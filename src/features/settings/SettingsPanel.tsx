@@ -337,7 +337,7 @@ export const SettingsPanel: React.FC = () => {
 
                 {p.id === 'ollama' && (
                   <p className="text-[10px] theme-text-faint mt-2.5 leading-relaxed">
-                    💡 <strong>CORS Note:</strong> Ensure Ollama is running with CORS enabled. Start the Ollama server in your terminal with: <code>OLLAMA_ORIGINS="*" ollama serve</code>.
+                    💡 <strong>CORS Note:</strong> Ensure Ollama is running with CORS enabled (and cloud features disabled for Privacy Hard-Drop Mode). Start the Ollama server in your terminal with: <code>OLLAMA_ORIGINS="*" OLLAMA_NO_CLOUD=1 ollama serve</code>.
                   </p>
                 )}
               </div>

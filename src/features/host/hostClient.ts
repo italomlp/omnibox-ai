@@ -6,6 +6,18 @@ export const HOST_MODELS = [
 export const HOST_PATH = '/omnibox-host'
 export const hostBaseUrl = () => `${window.location.origin}${HOST_PATH}`
 
+const HOST_UNAVAILABLE_ERROR = 'OmniBox AI Host is unavailable on this origin.'
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function createAbortError(): Error {
+  const error = new Error('Host request aborted.')
+  error.name = 'AbortError'
+  return error
+}
+
 function requireAccess(privacyMode: boolean) {
   if (privacyMode) throw new Error('Privacy mode blocks Host model management.')
 }
@@ -14,8 +26,22 @@ export async function listHostModels(privacyMode: boolean, signal?: AbortSignal)
   requireAccess(privacyMode)
   const response = await fetch(`${hostBaseUrl()}/api/tags`, { signal, redirect: 'error' })
   if (!response.ok) throw new Error(`Host unavailable (${response.status}).`)
-  const data: { models?: { name: string }[] } = await response.json()
-  return (data.models ?? []).map((model) => model.name)
+  let data: unknown
+  try {
+    data = await response.json()
+  } catch {
+    throw new Error(HOST_UNAVAILABLE_ERROR)
+  }
+  if (!isRecord(data)) {
+    throw new Error(HOST_UNAVAILABLE_ERROR)
+  }
+  if (data.models === undefined) {
+    return []
+  }
+  if (!Array.isArray(data.models) || !data.models.every((model) => isRecord(model) && typeof model.name === 'string')) {
+    throw new Error(HOST_UNAVAILABLE_ERROR)
+  }
+  return data.models.map((model) => model.name as string)
 }
 
 export async function pullHostModel(id: string, privacyMode: boolean, onProgress: (status: string) => void, signal?: AbortSignal): Promise<void> {
@@ -29,17 +55,34 @@ export async function pullHostModel(id: string, privacyMode: boolean, onProgress
   const decoder = new TextDecoder()
   let buffer = ''
   let succeeded = false
+  const onAbort = () => {
+    void reader.cancel().catch(() => {})
+  }
+  signal?.addEventListener('abort', onAbort, { once: true })
   const process = (line: string) => {
     if (!line.trim()) return
-    const item: { error?: string; status?: string; completed?: number; total?: number } = JSON.parse(line)
-    if (item.error) throw new Error(item.error)
-    if (item.status === 'success') succeeded = true
-    const percent = item.total && item.completed !== undefined ? ` (${Math.round(item.completed / item.total * 100)}%)` : ''
-    onProgress(`${item.status ?? 'Downloading'}${percent}`)
+    let parsed: unknown
+    try {
+      parsed = JSON.parse(line)
+    } catch {
+      throw new Error(HOST_UNAVAILABLE_ERROR)
+    }
+    if (!isRecord(parsed)) {
+      throw new Error(HOST_UNAVAILABLE_ERROR)
+    }
+    if (typeof parsed.error === 'string' && parsed.error) throw new Error(parsed.error)
+    const status = typeof parsed.status === 'string' ? parsed.status : undefined
+    const completed = typeof parsed.completed === 'number' ? parsed.completed : undefined
+    const total = typeof parsed.total === 'number' ? parsed.total : undefined
+    if (status === 'success') succeeded = true
+    const percent = total && completed !== undefined ? ` (${Math.round(completed / total * 100)}%)` : ''
+    onProgress(`${status ?? 'Downloading'}${percent}`)
   }
   try {
     while (true) {
+      if (signal?.aborted) throw createAbortError()
       const { done, value } = await reader.read()
+      if (signal?.aborted) throw createAbortError()
       buffer += decoder.decode(value, { stream: !done })
       const lines = buffer.split('\n')
       buffer = lines.pop() ?? ''
@@ -49,6 +92,7 @@ export async function pullHostModel(id: string, privacyMode: boolean, onProgress
     process(buffer)
     if (!succeeded) throw new Error('Model download ended before completion.')
   } finally {
+    signal?.removeEventListener('abort', onAbort)
     await reader.cancel().catch(() => {})
   }
 }

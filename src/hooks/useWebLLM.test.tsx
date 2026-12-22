@@ -28,16 +28,19 @@ describe('WebLLM runtime loading', () => {
   it('defers runtime evaluation until a supported device explicitly requests a model', async () => {
     Object.defineProperty(navigator, 'gpu', { configurable: true, value: undefined })
     const unsupported = renderHook(() => useWebLLM())
+    expect(unsupported.result.current.isSupported).toBe(false)
     expect(runtime.loaded).toBe(false)
     await act(async () => {
       expect(await unsupported.result.current.loadModel('Qwen2.5-1.5B-Instruct-q4f16_1-MLC')).toBeNull()
     })
+    expect(unsupported.result.current.isSupported).toBe(false)
     expect(unsupported.result.current.error).toContain('WebGPU is not supported')
     expect(runtime.loaded).toBe(false)
     unsupported.unmount()
 
     Object.defineProperty(navigator, 'gpu', { configurable: true, value: { requestAdapter: vi.fn().mockResolvedValue({}) } })
     const supported = renderHook(() => useWebLLM())
+    expect(supported.result.current.isSupported).toBe(false)
     await waitFor(() => expect(supported.result.current.isSupported).toBe(true))
     expect(runtime.loaded).toBe(false)
 

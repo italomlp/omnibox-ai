@@ -284,15 +284,6 @@ export const RegexInterpreterToolPage: React.FC = () => {
         },
       })
 
-      if (cancelledRef.current) {
-        return
-      }
-
-      if (inference.errorMsg) {
-        setOutputState('error')
-        setOutputMessage(inference.errorMsg)
-      }
-
       return
     }
 
@@ -329,15 +320,6 @@ export const RegexInterpreterToolPage: React.FC = () => {
         setOutputMessage('')
       },
     })
-
-    if (cancelledRef.current) {
-      return
-    }
-
-    if (inference.errorMsg) {
-      setOutputState('error')
-      setOutputMessage(inference.errorMsg)
-    }
   }
 
   const handleCancel = () => {

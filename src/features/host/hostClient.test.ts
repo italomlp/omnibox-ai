@@ -40,4 +40,32 @@ describe('Host model requests', () => {
     await expect(pullHostModel('other:latest', false, () => {})).rejects.toThrow('catalog')
     expect(fetchMock).not.toHaveBeenCalled()
   })
+
+  it('reports a clean error on HTML 200 SPA fallback responses', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn()
+        .mockResolvedValueOnce(new Response('<!doctype html><html><body>SPA</body></html>', { status: 200, headers: { 'Content-Type': 'text/html' } }))
+        .mockResolvedValueOnce(new Response('<!doctype html><html><body>SPA</body></html>', { status: 200, headers: { 'Content-Type': 'text/html' } })),
+    )
+    await expect(listHostModels(false)).rejects.toThrow('OmniBox AI Host is unavailable on this origin.')
+    await expect(pullHostModel('qwen3:4b-instruct', false, () => {})).rejects.toThrow('OmniBox AI Host is unavailable on this origin.')
+  })
+
+  it('rejects malformed JSON and unexpected payload shapes cleanly', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn()
+        .mockResolvedValueOnce(new Response('{invalid json', { status: 200 }))
+        .mockResolvedValueOnce(new Response(JSON.stringify({ models: [{ id: 123 }] }), { status: 200 }))
+        .mockResolvedValueOnce(new Response(JSON.stringify(['not-an-object']), { status: 200 }))
+        .mockResolvedValueOnce(new Response('{invalid json\n', { status: 200 }))
+        .mockResolvedValueOnce(new Response('["not-an-object"]\n', { status: 200 })),
+    )
+    await expect(listHostModels(false)).rejects.toThrow('OmniBox AI Host is unavailable on this origin.')
+    await expect(listHostModels(false)).rejects.toThrow('OmniBox AI Host is unavailable on this origin.')
+    await expect(listHostModels(false)).rejects.toThrow('OmniBox AI Host is unavailable on this origin.')
+    await expect(pullHostModel('qwen3:4b-instruct', false, () => {})).rejects.toThrow('OmniBox AI Host is unavailable on this origin.')
+    await expect(pullHostModel('qwen3:4b-instruct', false, () => {})).rejects.toThrow('OmniBox AI Host is unavailable on this origin.')
+  })
 })

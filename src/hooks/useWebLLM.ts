@@ -64,7 +64,7 @@ const isQwen3ThinkingSupported = (modelId: string): boolean => {
 }
 
 export function useWebLLM(): WebLLMHook {
-  const [isSupported, setIsSupported] = useState<boolean>(true)
+  const [isSupported, setIsSupported] = useState<boolean>(false)
   const [isLoading, setIsLoading] = useState<boolean>(false)
   const [loadProgress, setLoadProgress] = useState<string>('')
   const [loadPercent, setLoadPercent] = useState<number>(0)

@@ -51,6 +51,14 @@ function buildTextEnvelope(label: string, text: string): string {
   return [`BEGIN_${label}`, text.trim(), `END_${label}`].join('\n')
 }
 
+function buildRepairInput(source: string, failure: ValidationFailure): string {
+  return [source, '', buildTextEnvelope('PREVIOUS_OUTPUT', failure.rawText ?? ''), '', 'Repair the previous output using the supplied source data and return only the valid JSON object.'].join('\n')
+}
+
+function repairFeedback(failure: ValidationFailure): string {
+  return [failure.error, ...failure.issues.map((issue) => issue.message)].join(' ')
+}
+
 export const grammarTaskSpec: InferenceTaskSpec<'grammar', GrammarTaskInput, GrammarTaskContract> = {
   task: 'grammar',
   title: 'Grammar',
@@ -71,7 +79,7 @@ export const grammarTaskSpec: InferenceTaskSpec<'grammar', GrammarTaskInput, Gra
     maxTokens: 512,
     stopSequences: grammarStopSequences,
   }),
-  buildRepairPrompt: (_input, failure) => ({
+  buildRepairPrompt: (input, failure) => ({
     systemPrompt: [
       buildContractSystemPrompt(
         `Schema:\n{ "version": ${INFERENCE_CONTRACT_VERSION}, "task": "grammar", "text": "Corrected text" }`,
@@ -81,9 +89,9 @@ export const grammarTaskSpec: InferenceTaskSpec<'grammar', GrammarTaskInput, Gra
         ],
       ),
       '',
-      `Previous output was invalid: ${failure.error}`,
+      `Previous output was invalid: ${repairFeedback(failure)}`,
     ].join('\n'),
-    userPrompt: 'Repair the previous output and return only the valid JSON object.',
+    userPrompt: buildRepairInput(buildTextEnvelope('INPUT_TEXT', input.text), failure),
     temperature: 0,
     maxTokens: 512,
     stopSequences: grammarStopSequences,
@@ -120,16 +128,16 @@ export const toneTaskSpec: InferenceTaskSpec<'tone', ToneTaskInput, ToneTaskCont
     maxTokens: 768,
     stopSequences: toneStopSequences,
   }),
-  buildRepairPrompt: (_input, failure) => ({
+  buildRepairPrompt: (input, failure) => ({
     systemPrompt: buildContractSystemPrompt(
       `Schema:\n{ "version": ${INFERENCE_CONTRACT_VERSION}, "task": "tone", "text": "Rewritten text" }`,
       [
         'Rewrite the text to match the requested tone profile without adding commentary.',
         'Preserve facts, references, URLs, emails, numbers, and code spans unless a change is explicitly required.',
-        `Previous output was invalid: ${failure.error}`,
+        `Previous output was invalid: ${repairFeedback(failure)}`,
       ],
     ),
-    userPrompt: 'Repair the previous output and return only the valid JSON object.',
+    userPrompt: buildRepairInput([buildTextEnvelope('INPUT_TEXT', input.text), '', 'TONE_PROFILE', JSON.stringify(input.profile, null, 2)].join('\n'), failure),
     temperature: 0,
     maxTokens: 768,
     stopSequences: toneStopSequences,
@@ -156,6 +164,7 @@ export const careerTaskSpec: InferenceTaskSpec<'gap-analysis', CareerTaskInput, 
       ].join('\n'),
       [
         'Produce up to six identifiable requirements.',
+        'Each requirement must be an exact quote from the job description, not a paraphrase.',
         'Only mark match when exact resume evidence is present.',
         'Each resumeEvidence entry must be an exact quote from the resume or an empty array.',
         'Reject broad multi-table audits; keep the analysis bounded and evidence-grounded.',
@@ -170,7 +179,7 @@ export const careerTaskSpec: InferenceTaskSpec<'gap-analysis', CareerTaskInput, 
     maxTokens: 1024,
     stopSequences: careerStopSequences,
   }),
-  buildRepairPrompt: (_input, failure) => ({
+  buildRepairPrompt: (input, failure) => ({
     systemPrompt: buildContractSystemPrompt(
       [
         'Schema:',
@@ -178,13 +187,14 @@ export const careerTaskSpec: InferenceTaskSpec<'gap-analysis', CareerTaskInput, 
       ].join('\n'),
       [
         'Produce up to six identifiable requirements.',
+        'Each requirement must be an exact quote from the job description, not a paraphrase.',
         'Only mark match when exact resume evidence is present.',
         'Each resumeEvidence entry must be an exact quote from the resume or an empty array.',
         'Reject broad multi-table audits; keep the analysis bounded and evidence-grounded.',
-        `Previous output was invalid: ${failure.error}`,
+        `Previous output was invalid: ${repairFeedback(failure)}`,
       ],
     ),
-    userPrompt: 'Repair the previous output and return only the valid JSON object.',
+    userPrompt: buildRepairInput([buildTextEnvelope('RESUME', input.resumeText), '', buildTextEnvelope('JOB_DESCRIPTION', input.jobDescription)].join('\n'), failure),
     temperature: 0,
     maxTokens: 1024,
     stopSequences: careerStopSequences,

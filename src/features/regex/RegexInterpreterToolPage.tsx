@@ -92,20 +92,10 @@ const analyzeRegex = (pattern: string, flags: string, testText: string): RegexAn
   const examples: RegexExample[] = []
   let matchCount = 0
 
-  for (let iteration = 0; iteration <= testText.length + 1; iteration += 1) {
-    const match = scanRegex.exec(testText)
-    if (!match) {
-      break
-    }
-
+  for (const match of testText.matchAll(scanRegex)) {
     matchCount += 1
     if (examples.length < EXAMPLE_LIMIT) {
       examples.push(formatMatchExample(match))
-    }
-
-    if (match[0] === '') {
-      const nextIndex = (match.index ?? 0) + 1
-      scanRegex.lastIndex = nextIndex
     }
   }
 
@@ -222,6 +212,13 @@ export const RegexInterpreterToolPage: React.FC = () => {
   const [copied, setCopied] = useState(false)
   const cancelledRef = useRef(false)
 
+  React.useEffect(() => {
+    if (inference.errorMsg && outputState === 'running' && !cancelledRef.current) {
+      setOutputState('error')
+      setOutputMessage(inference.errorMsg)
+    }
+  }, [inference.errorMsg, outputState])
+
   const localAnalysis = useMemo(() => analyzeRegex(pattern, flags, testText), [pattern, flags, testText])
   const hasExplainValidationError = mode === 'explain' && !localAnalysis.ok
   const hasGenerateRequirements = mode === 'generate' && !requirements.trim()
@@ -287,15 +284,6 @@ export const RegexInterpreterToolPage: React.FC = () => {
         },
       })
 
-      if (cancelledRef.current) {
-        return
-      }
-
-      if (inference.errorMsg) {
-        setOutputState('error')
-        setOutputMessage(inference.errorMsg)
-      }
-
       return
     }
 
@@ -332,15 +320,6 @@ export const RegexInterpreterToolPage: React.FC = () => {
         setOutputMessage('')
       },
     })
-
-    if (cancelledRef.current) {
-      return
-    }
-
-    if (inference.errorMsg) {
-      setOutputState('error')
-      setOutputMessage(inference.errorMsg)
-    }
   }
 
   const handleCancel = () => {
@@ -592,9 +571,12 @@ export const RegexInterpreterToolPage: React.FC = () => {
 
             <div className="rounded-xl border border-zinc-800/60 bg-zinc-950/60 p-4" aria-live="polite" aria-busy={isProcessing}>
               {outputState === 'running' ? (
-                <div className="flex min-h-[18rem] items-center justify-center gap-3 text-zinc-400">
-                  <Loader2 className="h-5 w-5 animate-spin text-indigo-400" />
-                  <span>Processing {mode === 'explain' ? 'regex explanation' : 'regex generation'}…</span>
+                <div className="space-y-3 text-zinc-400">
+                  <div className="flex items-center gap-3">
+                    <Loader2 className="h-5 w-5 animate-spin text-indigo-400" />
+                    <span>Processing {mode === 'explain' ? 'regex explanation' : 'regex generation'}…</span>
+                  </div>
+                  {output && <textarea readOnly aria-label="Partial result" value={output} className="min-h-[18rem] w-full resize-none rounded-lg border border-transparent bg-transparent font-mono text-sm leading-relaxed text-zinc-200 outline-none select-text" />}
                 </div>
               ) : outputState === 'error' ? (
                 <div className="flex min-h-[18rem] items-start gap-3 text-rose-300">

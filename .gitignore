@@ -26,3 +26,8 @@ dist-ssr
 # Local release artifacts and cross-platform metadata
 .release-artifacts/
 ._*
+.tmp/
+
+# Tauri build output
+src-tauri/target/
+src-tauri/gen/

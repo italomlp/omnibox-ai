@@ -7,6 +7,7 @@ import {
   WEBLLM_MODEL_CONFIG_BY_ID,
 } from '../../config/providers'
 import type { ProviderId } from '../../config/providers'
+import { HostModels } from '../host/HostModels'
 import { WebLLMModelPicker } from '../../components/shared/WebLLMModelPicker'
 import { Key, Globe, Shield, Eye, EyeOff } from 'lucide-react'
 
@@ -76,7 +77,7 @@ export const SettingsPanel: React.FC = () => {
               </label>
             </div>
             <p className="text-xs leading-relaxed theme-text-muted">
-              Cloud requests are blocked. Local inference may use WebGPU or localhost Ollama. Starting an uncached model downloads its files from Hugging Face and WebLLM's model host; task inputs remain local.
+              Cloud providers are blocked. WebGPU runs locally. A localhost Ollama can forward prompts to cloud models; disable its cloud features to keep inference local. Uncached WebLLM models download files from Hugging Face and WebLLM's model host.
             </p>
           </div>
         </div>
@@ -236,6 +237,8 @@ export const SettingsPanel: React.FC = () => {
                   ) : null}
                 </div>
 
+                {isOllama && <div className="mb-3"><HostModels privacyMode={privacyMode} onSelect={(url, model) => { setBaseUrl('ollama', url); setSelectedModel('ollama', model) }} /></div>}
+
                 {isWebGPU ? (
                   <div className="mb-3 space-y-3 rounded-xl theme-panel-muted p-3">
                     <div className="space-y-1">
@@ -334,7 +337,7 @@ export const SettingsPanel: React.FC = () => {
 
                 {p.id === 'ollama' && (
                   <p className="text-[10px] theme-text-faint mt-2.5 leading-relaxed">
-                    💡 <strong>CORS Note:</strong> Ensure Ollama is running with CORS enabled. Start the Ollama server in your terminal with: <code>OLLAMA_ORIGINS="*" ollama serve</code>.
+                    💡 <strong>CORS Note:</strong> Ensure Ollama is running with CORS enabled (and cloud features disabled for Privacy Hard-Drop Mode). Start the Ollama server in your terminal with: <code>OLLAMA_ORIGINS="*" OLLAMA_NO_CLOUD=1 ollama serve</code>.
                   </p>
                 )}
               </div>

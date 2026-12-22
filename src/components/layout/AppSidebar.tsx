@@ -210,7 +210,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
               webGpuSupported === null
                 ? 'Verifying GPU...'
                 : webGpuSupported
-                ? 'WebGPU Active'
+                ? 'WebGPU Available'
                 : 'No WebGPU'
             }
           >
@@ -226,7 +226,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
                 {webGpuSupported === null
                   ? 'Verifying GPU...'
                   : webGpuSupported
-                  ? 'WebGPU Active'
+                  ? 'WebGPU Available'
                   : 'No WebGPU'}
               </span>
             )}

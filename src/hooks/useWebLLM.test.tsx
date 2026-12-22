@@ -1,4 +1,4 @@
-import { act, renderHook } from '@testing-library/react'
+import { act, renderHook, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
 const runtime = vi.hoisted(() => ({ loaded: false, events: [] as string[] }))
@@ -28,17 +28,20 @@ describe('WebLLM runtime loading', () => {
   it('defers runtime evaluation until a supported device explicitly requests a model', async () => {
     Object.defineProperty(navigator, 'gpu', { configurable: true, value: undefined })
     const unsupported = renderHook(() => useWebLLM())
+    expect(unsupported.result.current.isSupported).toBe(false)
     expect(runtime.loaded).toBe(false)
     await act(async () => {
       expect(await unsupported.result.current.loadModel('Qwen2.5-1.5B-Instruct-q4f16_1-MLC')).toBeNull()
     })
+    expect(unsupported.result.current.isSupported).toBe(false)
     expect(unsupported.result.current.error).toContain('WebGPU is not supported')
     expect(runtime.loaded).toBe(false)
     unsupported.unmount()
 
-    Object.defineProperty(navigator, 'gpu', { configurable: true, value: {} })
+    Object.defineProperty(navigator, 'gpu', { configurable: true, value: { requestAdapter: vi.fn().mockResolvedValue({}) } })
     const supported = renderHook(() => useWebLLM())
-    expect(supported.result.current.isSupported).toBe(true)
+    expect(supported.result.current.isSupported).toBe(false)
+    await waitFor(() => expect(supported.result.current.isSupported).toBe(true))
     expect(runtime.loaded).toBe(false)
 
     let output = ''
@@ -53,7 +56,7 @@ describe('WebLLM runtime loading', () => {
     Reflect.deleteProperty(navigator, 'gpu')
   })
   it('unloads the old model before allocating the next engine', async () => {
-    Object.defineProperty(navigator, 'gpu', { configurable: true, value: {} })
+    Object.defineProperty(navigator, 'gpu', { configurable: true, value: { requestAdapter: vi.fn().mockResolvedValue({}) } })
     const supported = renderHook(() => useWebLLM())
     runtime.events.length = 0
     await act(async () => { await supported.result.current.loadModel('gemma-4-E2B-it-q4f32_1-MLC') })

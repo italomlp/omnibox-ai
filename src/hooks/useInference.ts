@@ -372,6 +372,8 @@ export function useInference(): UseInferenceReturn {
     onChunk: (chunk: string) => void,
     signal: AbortSignal,
   ): Promise<string> => {
+    if (signal.aborted) throw makeAbortError()
+
     const dispatchSettings = readDispatchSettings()
     ensurePolicyAllows(provider)
 
@@ -575,6 +577,7 @@ export function useInference(): UseInferenceReturn {
     opts: StructuredRunInferenceOptions<TTask>,
     controller: AbortController,
     runTracker: RunRecordHandle | null,
+    markRemoteFallback: () => void,
   ): Promise<string> => {
     const taskSpec = getTaskSpec(opts.task)
     const promptBundle = buildTaskPromptBundle(opts.task as never, opts.input as never)
@@ -645,27 +648,8 @@ export function useInference(): UseInferenceReturn {
 
       const latestSettings = readDispatchSettings()
 
-      if (activeProvider === 'webgpu') {
-        if (!latestSettings.privacyMode && latestSettings.allowCloudFallback && remoteFallbackProvider) {
-          const fallbackText = await runStructuredForProvider(
-            remoteFallbackProvider,
-            opts.task,
-            opts.input,
-            promptBundle,
-            temperature,
-            maxTokens,
-            runTracker,
-            controller.signal,
-          )
-          if (!controller.signal.aborted) {
-            opts.onComplete(fallbackText)
-          }
-          if (controller.signal.aborted) {
-            throw makeAbortError()
-          }
-          return fallbackText
-        }
-      } else if (!latestSettings.privacyMode && latestSettings.allowCloudFallback && remoteFallbackProvider) {
+      if (!latestSettings.privacyMode && latestSettings.allowCloudFallback && remoteFallbackProvider) {
+        markRemoteFallback()
         const fallbackText = await runStructuredForProvider(
           remoteFallbackProvider,
           opts.task,
@@ -683,7 +667,7 @@ export function useInference(): UseInferenceReturn {
           throw makeAbortError()
         }
         return fallbackText
-      } else if (latestSettings.allowLocalModelEscalation && preferredWebLLMModel) {
+      } else if (activeProvider !== 'webgpu' && latestSettings.allowLocalModelEscalation && webLLM.isSupported && preferredWebLLMModel) {
         const fallbackText = await runStructuredForWebLLM(
           opts.task,
           opts.input,
@@ -716,48 +700,58 @@ export function useInference(): UseInferenceReturn {
 
     const controller = new AbortController()
     abortControllerRef.current = controller
-
-    const dispatchSettings = readDispatchSettings()
-    const executionModelId = activeProvider === 'webgpu'
-      ? resolveWebLLMDefault(dispatchSettings.webLLMAuto, dispatchSettings.selectedModels.webgpu || selectedModel, opts.toolId, isStructuredRunInferenceOptions(opts) ? opts.task : undefined)
-      : dispatchSettings.selectedModels[activeProvider] || selectedModel || PROVIDER_DEFAULT_MODELS[activeProvider]
-    const initialExecution = {
-      providerId: activeProvider,
-      modelId: executionModelId,
-      locality: resolveExecutionLocality(activeProvider),
-    }
-
-    const runTracker = await createRunRecord({
-      toolId: opts.toolId ?? (isStructuredRunInferenceOptions(opts) ? opts.task : LEGACY_RUN_TOOL_ID),
-      toolVersion: opts.toolVersion ?? 1,
-      actionId: opts.actionId ?? (isStructuredRunInferenceOptions(opts) ? opts.task : undefined),
-      input: makeRunInputSnapshot(
-        isStructuredRunInferenceOptions(opts)
-          ? buildStructuredRunInputSnapshot(
-              opts.task,
-              opts.input,
-              opts.temperature ?? 0.3,
-              opts.maxTokens ?? 2048,
-              mergeStopSequences([], opts.stopSequences),
-              opts.thinking ?? false,
-            )
-          : buildLegacyRunInputSnapshot(
-              opts.systemPrompt,
-              opts.userPrompt,
-              opts.temperature ?? 0.3,
-              opts.maxTokens ?? 2048,
-              mergeStopSequences([], opts.stopSequences),
-              opts.thinking ?? false,
-            ),
-      ),
-      execution: initialExecution,
+    let maySendNetworkRequest = activeProvider !== 'webgpu'
+    const unsubscribePrivacy = useSettingsStore.subscribe((settings, previous) => {
+      if (settings.privacyMode && !previous.privacyMode && maySendNetworkRequest) {
+        controller.abort()
+      }
     })
 
-    await runTracker.markRunning(initialExecution)
-
+    let runTracker: RunRecordHandle | undefined
     try {
+      const dispatchSettings = readDispatchSettings()
+      const executionModelId = activeProvider === 'webgpu'
+        ? resolveWebLLMDefault(dispatchSettings.webLLMAuto, dispatchSettings.selectedModels.webgpu || selectedModel, opts.toolId, isStructuredRunInferenceOptions(opts) ? opts.task : undefined)
+        : dispatchSettings.selectedModels[activeProvider] || selectedModel || PROVIDER_DEFAULT_MODELS[activeProvider]
+      const initialExecution = {
+        providerId: activeProvider,
+        modelId: executionModelId,
+        locality: resolveExecutionLocality(activeProvider),
+      }
+
+      runTracker = await createRunRecord({
+        toolId: opts.toolId ?? (isStructuredRunInferenceOptions(opts) ? opts.task : LEGACY_RUN_TOOL_ID),
+        toolVersion: opts.toolVersion ?? 1,
+        actionId: opts.actionId ?? (isStructuredRunInferenceOptions(opts) ? opts.task : undefined),
+        input: makeRunInputSnapshot(
+          isStructuredRunInferenceOptions(opts)
+            ? buildStructuredRunInputSnapshot(
+                opts.task,
+                opts.input,
+                opts.temperature ?? 0.3,
+                opts.maxTokens ?? 2048,
+                mergeStopSequences([], opts.stopSequences),
+                opts.thinking ?? false,
+              )
+            : buildLegacyRunInputSnapshot(
+                opts.systemPrompt,
+                opts.userPrompt,
+                opts.temperature ?? 0.3,
+                opts.maxTokens ?? 2048,
+                mergeStopSequences([], opts.stopSequences),
+                opts.thinking ?? false,
+              ),
+        ),
+        execution: initialExecution,
+      })
+
+      await runTracker.markRunning(initialExecution)
+      if (controller.signal.aborted) throw makeAbortError()
+
       if (isStructuredRunInferenceOptions(opts)) {
-        const finalText = await runStructuredInference(opts, controller, runTracker)
+        const finalText = await runStructuredInference(opts, controller, runTracker, () => {
+          maySendNetworkRequest = true
+        })
         if (controller.signal.aborted) throw makeAbortError()
 
         await runTracker.complete(finalText)
@@ -811,7 +805,7 @@ export function useInference(): UseInferenceReturn {
       }
     } catch (err: unknown) {
       if (controller.signal.aborted || isAbortError(err)) {
-        await runTracker.cancel()
+        await runTracker?.cancel()
         return
       }
 
@@ -819,11 +813,12 @@ export function useInference(): UseInferenceReturn {
       const message = err instanceof Error ? err.message : 'An error occurred during inference.'
       setErrorMsg(message)
 
-      await runTracker.fail({
+      await runTracker?.fail({
         code: 'inference_failed',
         message,
       })
     } finally {
+      unsubscribePrivacy()
       if (abortControllerRef.current === controller) {
         setIsProcessing(false)
         abortControllerRef.current = null

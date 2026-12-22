@@ -13,6 +13,10 @@ Implementation is tracked in [the local models plan](plans/2026-11-11-local-mode
 
 Implemented the tool inventory, build-time enabled loaders, navigation and disabled-record behavior. See [the tool catalog plan](plans/2026-11-23-tool-catalog.md) for maintenance and verification.
 
+### Desktop and Docker Host — 2026-11-23
+
+Implemented the Tauri 2 desktop wrapper and the Docker Compose OmniBox AI Host (nginx proxy, isolated Ollama container with `OLLAMA_NO_CLOUD=1`, CPU/NVIDIA/AMD overlays, and Settings model management with privacy guards). See [the desktop and host plan](plans/2026-11-23-desktop-host.md), [setup guide](desktop-host.md), and [verification log](verification/2026-11-24-desktop-host.md).
+
 ## Current Status — 2026-07-13
 
 ### Validation update — 2026-10-20

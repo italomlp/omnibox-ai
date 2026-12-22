@@ -40,7 +40,7 @@ GPU availability depends on hardware, drivers, container runtime, Ollama and mod
 
 ### Prebuilt Docker image and CasaOS homelab
 
-Pushes to `main` and `v*` tags automatically build and publish a multi-architecture (`linux/amd64`, `linux/arm64`) container image to GitHub Container Registry at `ghcr.io/italomlp/omnibox-ai:latest` via `.github/workflows/docker.yml`.
+Pushes to `main` automatically bump the prerelease version (`scripts/version.mjs`), build and publish a multi-architecture (`linux/amd64`, `linux/arm64`) container image to GitHub Container Registry at `ghcr.io/italomlp/omnibox-ai:latest` (and `:<version>`), build Linux desktop packages (`.deb`, `.rpm`, `.AppImage`; macOS and Windows are excluded from automated pre-releases for now), and create a tagged GitHub Pre-release with the packages and `SHA256SUMS.txt` via `.github/workflows/release.yml`.
 
 > **First-time GHCR note:** GitHub creates new container packages as **Private** by default. Before pulling from CasaOS without credentials, open the package settings on GitHub and change `ghcr.io/italomlp/omnibox-ai` visibility to **Public**.
 

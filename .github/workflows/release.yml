@@ -1,0 +1,213 @@
+name: Build & Pre-release
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+      should_publish: ${{ steps.version.outputs.should_publish }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: node --test scripts/release-manifest.check.mjs
+      - name: Validate Compose configurations
+        run: |
+          docker compose -f compose.yaml config -q
+          docker compose -f compose.yaml -f compose.nvidia.yaml config -q
+          docker compose -f compose.yaml -f compose.amd.yaml config -q
+          docker compose -f deploy/casaos/docker-compose.yml config -q
+          docker compose -f deploy/casaos/docker-compose.external-ollama.yml config -q
+          docker compose -f deploy/casaos/docker-compose.host-ollama.yml config -q
+      - name: Determine release version
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            should_publish="false"
+            next_version="$(node -p "require('./package.json').version")"
+          else
+            should_publish="true"
+            release_tags="$(gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json tagName --jq '.[].tagName' || true)"
+            next_version="$(node scripts/version.mjs next --extra-tags "$release_tags")"
+          fi
+          node scripts/version.mjs set "$next_version"
+          node scripts/check-desktop-metadata.mjs
+          echo "version=$next_version" >> "$GITHUB_OUTPUT"
+          echo "tag=v$next_version" >> "$GITHUB_OUTPUT"
+          echo "should_publish=$should_publish" >> "$GITHUB_OUTPUT"
+
+  desktop:
+    needs: prepare
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Check out source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Install Linux dependencies
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev librsvg2-dev patchelf
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - name: Apply release version before building
+        env:
+          NEXT_VERSION: ${{ needs.prepare.outputs.version }}
+        run: node scripts/version.mjs set "$NEXT_VERSION"
+      - run: npm ci
+      - run: npm run lint
+      - run: node scripts/check-desktop-metadata.mjs
+      - run: npm run desktop:build
+        env:
+          NO_STRIP: "true"
+      - name: Collect Linux installer packages
+        run: |
+          mkdir -p release-assets
+          find src-tauri/target/release/bundle -type f \( -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' \) -exec cp -v {} release-assets/ \;
+          ls -la release-assets
+          test -n "$(find release-assets -type f)"
+      - name: Upload Linux desktop packages
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: omnibox-desktop-linux
+          path: release-assets/
+          if-no-files-found: error
+          retention-days: 7
+
+  docker:
+    needs: prepare
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Check out source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+      - name: Apply release version before building
+        env:
+          NEXT_VERSION: ${{ needs.prepare.outputs.version }}
+        run: node scripts/version.mjs set "$NEXT_VERSION"
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build local image for NGINX smoke tests
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64
+          load: true
+          tags: omnibox-ai:smoke
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Verify NGINX configuration and upstream templating
+        run: |
+          docker run --rm --entrypoint /bin/sh omnibox-ai:smoke -c '/docker-entrypoint.d/25-omnibox-nginx.sh && nginx -t'
+          docker run --rm --add-host host.docker.internal:host-gateway -e OLLAMA_UPSTREAM=host.docker.internal:11434 --entrypoint /bin/sh omnibox-ai:smoke -c '/docker-entrypoint.d/25-omnibox-nginx.sh && nginx -t && grep -q "set \$ollama_upstream \"[0-9]" /etc/nginx/conf.d/default.conf'
+          docker run --rm -e OLLAMA_UPSTREAM=http://192.168.1.50:11434/ --entrypoint /bin/sh omnibox-ai:smoke -c '/docker-entrypoint.d/25-omnibox-nginx.sh && nginx -t && grep -q "set \$ollama_upstream \"192.168.1.50:11434\";" /etc/nginx/conf.d/default.conf'
+          docker run --rm --network host -e OMNIBOX_LISTEN_PORT=8080 -e OLLAMA_UPSTREAM=127.0.0.1:11434 --entrypoint /bin/sh omnibox-ai:smoke -c '/docker-entrypoint.d/25-omnibox-nginx.sh && nginx -t && grep -q "listen 8080;" /etc/nginx/conf.d/default.conf && grep -q "set \$ollama_upstream \"127.0.0.1:11434\";" /etc/nginx/conf.d/default.conf'
+      - name: Log in to GitHub Container Registry
+        if: needs.prepare.outputs.should_publish == 'true'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Extract Docker metadata
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=raw,value=${{ needs.prepare.outputs.version }},enable=${{ needs.prepare.outputs.should_publish }}
+            type=ref,event=branch
+            type=sha,prefix=sha-
+            type=raw,value=latest,enable=${{ needs.prepare.outputs.should_publish }}
+      - name: Build and push multi-arch Docker image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: ${{ needs.prepare.outputs.should_publish == 'true' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  release:
+    needs: [prepare, desktop, docker]
+    if: needs.prepare.outputs.should_publish == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download Linux desktop packages
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: omnibox-desktop-linux
+          path: release-assets
+      - name: Generate SHA-256 checksums
+        run: |
+          cd release-assets
+          shopt -s nullglob
+          files=(*.deb *.rpm *.AppImage)
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "No Linux desktop packages found to release." >&2
+            exit 1
+          fi
+          sha256sum "${files[@]}" > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - name: Create tag and publish GitHub pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          shopt -s nullglob
+          assets=(release-assets/*)
+          repo_lower="${GITHUB_REPOSITORY,,}"
+          notes="$(printf 'Automated pre-release built from commit `%s`.\n\n### Docker image\n- `ghcr.io/%s:%s`\n- `ghcr.io/%s:latest`\n\n### Desktop packages\n- Linux (`ubuntu-24.04`: `.deb`, `.rpm`, `.AppImage`) and `SHA256SUMS.txt` attached below.\n- macOS and Windows packages are excluded from automated pre-releases for now.' "$GITHUB_SHA" "$repo_lower" "$VERSION" "$repo_lower")"
+          gh release create "$TAG" "${assets[@]}" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "OmniBox AI $VERSION" \
+            --prerelease \
+            --notes "$notes" \
+            --generate-notes

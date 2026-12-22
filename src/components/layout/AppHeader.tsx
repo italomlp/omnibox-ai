@@ -83,7 +83,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
         </div>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-zinc-500/20 py-2 text-[11px] theme-text-muted" aria-label="Release information">
-        <span className="font-medium theme-text-strong">0.1.0-alpha.1 · Early alpha</span>
+        <span className="font-medium theme-text-strong">{__APP_VERSION__} · Early alpha</span>
         <div className="flex flex-wrap gap-x-4 gap-y-1">
           <a className="underline underline-offset-4 hover:opacity-80" href={`${import.meta.env.BASE_URL}privacy.html#limitations`}>Known limitations</a>
           <a className="underline underline-offset-4 hover:opacity-80" href="https://github.com/italomlp/omnibox-ai/issues" target="_blank" rel="noopener noreferrer">Send feedback</a>

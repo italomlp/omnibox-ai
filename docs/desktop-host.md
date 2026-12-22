@@ -37,3 +37,21 @@ docker compose -f compose.yaml -f compose.amd.yaml up --build -d
 ```
 
 GPU availability depends on hardware, drivers, container runtime, Ollama and model support; inspect `docker compose logs ollama` to verify actual acceleration. See [Ollama Docker documentation](https://docs.ollama.com/docker) for current hardware requirements. CPU, NVIDIA, AMD and desktop hardware must be validated on their respective machines before release.
+
+### Prebuilt Docker image and CasaOS homelab
+
+Pushes to `main` and `v*` tags automatically build and publish a multi-architecture (`linux/amd64`, `linux/arm64`) container image to GitHub Container Registry at `ghcr.io/italomlp/omnibox-ai:latest` via `.github/workflows/docker.yml`.
+
+> **First-time GHCR note:** GitHub creates new container packages as **Private** by default. Before pulling from CasaOS without credentials, open the package settings on GitHub and change `ghcr.io/italomlp/omnibox-ai` visibility to **Public**.
+
+The container accepts `OLLAMA_UPSTREAM` (default `ollama:11434`, with optional `http://` prefix stripped) so it can proxy either a bundled Ollama container or an existing Ollama server on your host or LAN.
+
+Two CasaOS-ready Compose files are provided under `deploy/casaos/`. In CasaOS, open **App Store → Install a customized app → Import** and upload or paste either file:
+
+- **All-in-one stack ([deploy/casaos/docker-compose.yml](../deploy/casaos/docker-compose.yml)):** Runs OmniBox AI together with a bundled `ollama/ollama:latest` container (`OLLAMA_NO_CLOUD=1`) storing models under `/DATA/AppData/omnibox-ai/ollama`. Uncomment the NVIDIA or AMD ROCm device blocks in the file if your CasaOS server has a supported GPU.
+- **Existing Ollama server ([deploy/casaos/docker-compose.external-ollama.yml](../deploy/casaos/docker-compose.external-ollama.yml)):** Runs only the OmniBox AI web container and proxies to an existing Ollama server via `OLLAMA_UPSTREAM` (defaults to `host.docker.internal:11434`, or set `<lan-ip>:11434` / another container name on a shared Docker network). Ensure `OLLAMA_NO_CLOUD=1` is set on that Ollama instance if you want inference strictly local.
+
+**CasaOS / LAN notes:**
+- Open the app from the CasaOS dashboard (default port `8080`), disable **Privacy Hard-Drop Mode** in Settings, and use the Ollama card to check, download, or select a Host model.
+- Browsers treat plain `http://<casaos-ip>:8080` as a non-secure context: **OmniBox Host (server-side Ollama) works over LAN HTTP**, while browser-side WebGPU/WebLLM and microphone capture require HTTPS (for example via Caddy, Nginx Proxy Manager, or `tailscale serve`).
+- Do not expose port `8080` directly to the internet; use a VPN or authenticated HTTPS reverse proxy for remote access.

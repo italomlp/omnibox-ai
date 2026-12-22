@@ -7,7 +7,7 @@ map "$http_origin|$http_host" $omnibox_origin_allowed {
 }
 
 server {
-    listen 80;
+    listen ${OMNIBOX_LISTEN_PORT};
     server_name _;
     root /usr/share/nginx/html;
     index index.html;

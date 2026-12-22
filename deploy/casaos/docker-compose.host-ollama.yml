@@ -1,0 +1,39 @@
+name: omnibox-ai
+
+services:
+  web:
+    image: ghcr.io/italomlp/omnibox-ai:latest
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      # Port NGINX listens on directly on the host network (matches x-casaos.port_map below).
+      OMNIBOX_LISTEN_PORT: "8080"
+      # Connects directly to a stock native Ollama service bound to 127.0.0.1:11434 on the CasaOS host.
+      # Ensure OLLAMA_NO_CLOUD=1 is configured on that Ollama service to keep inference strictly local.
+      OLLAMA_UPSTREAM: 127.0.0.1:11434
+    x-casaos:
+      envs:
+        - container: OMNIBOX_LISTEN_PORT
+          description:
+            en_us: Host port for the OmniBox AI Web UI (change x-casaos.port_map if modified)
+        - container: OLLAMA_UPSTREAM
+          description:
+            en_us: Local host Ollama address (default 127.0.0.1:11434)
+
+x-casaos:
+  architectures:
+    - amd64
+    - arm64
+  main: web
+  author: italomlp
+  category: AI
+  icon: https://raw.githubusercontent.com/italomlp/omnibox-ai/main/src-tauri/icons/128x128@2x.png
+  index: /
+  port_map: "8080"
+  scheme: http
+  title:
+    en_us: OmniBox AI
+  tagline:
+    en_us: Local-first AI writing, career, and developer workbench
+  description:
+    en_us: Local-first AI workbench running on host networking to connect directly to a stock native Ollama service on 127.0.0.1:11434 without changing Ollama's bind address.

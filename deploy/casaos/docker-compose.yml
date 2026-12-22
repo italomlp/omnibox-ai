@@ -1,0 +1,80 @@
+name: omnibox-ai
+
+services:
+  web:
+    image: ghcr.io/italomlp/omnibox-ai:latest
+    restart: unless-stopped
+    ports:
+      - target: 80
+        published: "8080"
+        protocol: tcp
+    environment:
+      OLLAMA_UPSTREAM: ollama:11434
+    depends_on:
+      - ollama
+    networks:
+      - omnibox
+    x-casaos:
+      ports:
+        - container: "80"
+          description:
+            en_us: OmniBox AI Web UI port
+      envs:
+        - container: OLLAMA_UPSTREAM
+          description:
+            en_us: Upstream Ollama host:port (defaults to bundled ollama:11434)
+
+  ollama:
+    image: ollama/ollama:latest
+    # For AMD ROCm GPUs on Linux x86_64, switch image to ollama/ollama:rocm and uncomment devices below:
+    # devices:
+    #   - /dev/kfd:/dev/kfd
+    #   - /dev/dri:/dev/dri
+    #
+    # For NVIDIA GPUs (requires nvidia-container-toolkit on host), uncomment deploy below:
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: all
+    #           capabilities: [gpu]
+    restart: unless-stopped
+    environment:
+      OLLAMA_NO_CLOUD: "1"
+    volumes:
+      - type: bind
+        source: /DATA/AppData/omnibox-ai/ollama
+        target: /root/.ollama
+    networks:
+      - omnibox
+    x-casaos:
+      envs:
+        - container: OLLAMA_NO_CLOUD
+          description:
+            en_us: Keep Ollama strictly local by disabling cloud model routing
+      volumes:
+        - container: /root/.ollama
+          description:
+            en_us: Persistent Ollama model storage
+
+networks:
+  omnibox: {}
+
+x-casaos:
+  architectures:
+    - amd64
+    - arm64
+  main: web
+  author: italomlp
+  category: AI
+  icon: https://raw.githubusercontent.com/italomlp/omnibox-ai/main/src-tauri/icons/128x128@2x.png
+  index: /
+  port_map: "8080"
+  scheme: http
+  title:
+    en_us: OmniBox AI
+  tagline:
+    en_us: Local-first AI writing, career, and developer workbench
+  description:
+    en_us: Local-first AI workbench with a bundled Ollama Host container (OLLAMA_NO_CLOUD=1). Open Settings, disable Privacy Hard-Drop Mode, and download or select a Host model to start.

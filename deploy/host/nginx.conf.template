@@ -6,11 +6,6 @@ map "$http_origin|$http_host" $omnibox_origin_allowed {
     "~*^https?://([^|]+)\|\1$" 1;
 }
 
-upstream ollama_backend {
-    zone ollama_backend 64k;
-    server ollama:11434 resolve;
-}
-
 server {
     listen 80;
     server_name _;
@@ -18,13 +13,15 @@ server {
     index index.html;
     client_max_body_size 1m;
 
+    set $ollama_upstream "${OLLAMA_UPSTREAM}";
+
     location = /omnibox-host/api/tags {
         limit_except GET { deny all; }
         if ($omnibox_origin_allowed = 0) { return 403; }
         if ($http_sec_fetch_site = "cross-site") { return 403; }
         proxy_http_version 1.1;
         proxy_set_header Connection "";
-        proxy_pass http://ollama_backend/api/tags;
+        proxy_pass http://$ollama_upstream/api/tags;
         proxy_set_header Host localhost:11434;
         proxy_set_header Origin "";
     }
@@ -35,7 +32,7 @@ server {
         if ($content_type !~* "^application/json(\s*;|$)") { return 415; }
         proxy_http_version 1.1;
         proxy_set_header Connection "";
-        proxy_pass http://ollama_backend/api/pull;
+        proxy_pass http://$ollama_upstream/api/pull;
         proxy_set_header Host localhost:11434;
         proxy_set_header Origin "";
         proxy_buffering off;
@@ -48,7 +45,7 @@ server {
         if ($content_type !~* "^application/json(\s*;|$)") { return 415; }
         proxy_http_version 1.1;
         proxy_set_header Connection "";
-        proxy_pass http://ollama_backend/v1/chat/completions;
+        proxy_pass http://$ollama_upstream/v1/chat/completions;
         proxy_set_header Host localhost:11434;
         proxy_set_header Origin "";
         proxy_buffering off;

@@ -1,0 +1,44 @@
+name: omnibox-ai
+
+services:
+  web:
+    image: ghcr.io/italomlp/omnibox-ai:latest
+    restart: unless-stopped
+    ports:
+      - target: 80
+        published: "8080"
+        protocol: tcp
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      # Points to an Ollama instance listening on port 11434 on the CasaOS host.
+      # Replace with <lan-ip>:11434 or another container hostname on a shared Docker network if needed.
+      # Ensure OLLAMA_NO_CLOUD=1 is enabled on that Ollama server to keep inference strictly local.
+      OLLAMA_UPSTREAM: host.docker.internal:11434
+    x-casaos:
+      ports:
+        - container: "80"
+          description:
+            en_us: OmniBox AI Web UI port
+      envs:
+        - container: OLLAMA_UPSTREAM
+          description:
+            en_us: Existing Ollama host:port (for example host.docker.internal:11434 or 192.168.1.50:11434)
+
+x-casaos:
+  architectures:
+    - amd64
+    - arm64
+  main: web
+  author: italomlp
+  category: AI
+  icon: https://raw.githubusercontent.com/italomlp/omnibox-ai/main/src-tauri/icons/128x128@2x.png
+  index: /
+  port_map: "8080"
+  scheme: http
+  title:
+    en_us: OmniBox AI
+  tagline:
+    en_us: Local-first AI writing, career, and developer workbench
+  description:
+    en_us: Local-first AI workbench connected to your existing CasaOS or LAN Ollama server. Open Settings, disable Privacy Hard-Drop Mode, and select a Host model to start.

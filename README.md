@@ -36,6 +36,10 @@ npm run preview
 
 The `dist/` folder is the static web artifact. CI runs install, lint, tests, manifest checks, and build on pushes and pull requests. Deployment has a separate manual workflow: the owner must select a full tested commit SHA from `main` and press **Run workflow**. Pushing a commit, tag, or GitHub release does not deploy the site.
 
+## Desktop and homelab
+
+See the [desktop and OmniBox AI Host guide](docs/desktop-host.md) for Tauri builds, Docker Compose, model management, GPU options, and network security.
+
 ## Providers and privacy
 
 Cloud provider requests use browser `fetch` and your own provider key. Provider charges and terms apply. Browser CORS restrictions can prevent direct connections, including some Anthropic-compatible endpoints. Do not put a secret service key into a public build or use an untrusted proxy.

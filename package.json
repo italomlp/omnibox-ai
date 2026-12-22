@@ -9,7 +9,10 @@
     "lint": "oxlint",
     "test": "vitest run",
     "preview": "vite preview",
-    "test:disabled-build": "node scripts/check-disabled-tool.mjs"
+    "test:disabled-build": "node scripts/check-disabled-tool.mjs",
+    "tauri": "tauri",
+    "desktop:dev": "tauri dev",
+    "desktop:build": "tauri build"
   },
   "dependencies": {
     "@huggingface/transformers": "^4.3.2",
@@ -26,6 +29,7 @@
     "zustand": "^5.0.14"
   },
   "devDependencies": {
+    "@tauri-apps/cli": "^2.12.6",
     "@testing-library/dom": "10.4.1",
     "@testing-library/jest-dom": "7.0.0",
     "@testing-library/react": "16.3.2",

@@ -132,6 +132,10 @@ export async function executeSSEStream(
       throw makeAbortError()
     }
 
+    if (!fullText.trim()) {
+      throw new Error('The provider returned an empty response. Try another model or adjust its reasoning settings.')
+    }
+
     callbacks.onComplete(fullText)
   } catch (err: unknown) {
     const error = normalizeError(err)

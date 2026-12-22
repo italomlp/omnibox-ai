@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { detectWebGpu } from '../platform/webgpu'
 import type * as webLLM from '@mlc-ai/web-llm'
 import {
   PROVIDER_DEFAULT_MODELS,
@@ -71,10 +72,9 @@ export function useWebLLM(): WebLLMHook {
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const hasGPU = 'gpu' in navigator && navigator.gpu !== undefined
-      setIsSupported(hasGPU)
-    }
+    let mounted = true
+    void detectWebGpu().then((supported) => { if (mounted) setIsSupported(supported) })
+    return () => { mounted = false }
   }, [])
 
   const loadModelLocked = async (modelId: string): Promise<webLLM.MLCEngineInterface | null> => {
@@ -82,7 +82,8 @@ export function useWebLLM(): WebLLMHook {
       ? modelId
       : PROVIDER_DEFAULT_MODELS.webgpu
 
-    if (!isSupported) {
+    if (!(await detectWebGpu())) {
+      setIsSupported(false)
       setError('WebGPU is not supported on this browser or device hardware.')
       return null
     }

@@ -7,6 +7,7 @@ import { AppHeader } from './components/layout/AppHeader'
 import { WorkspaceRouter } from './components/layout/WorkspaceRouter'
 import { createNavigationController, type NavigationController, type RouteDescriptor } from './navigation'
 import { getRouteSubtitle, getRouteTitle } from './features/tools/toolNavigation'
+import { detectWebGpu } from './platform/webgpu'
 import { CommandPalette } from './features/command-palette/CommandPalette'
 
 const App: React.FC = () => {
@@ -23,10 +24,9 @@ const App: React.FC = () => {
   const [isMobileViewport, setIsMobileViewport] = useState(false)
 
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const hasGPU = 'gpu' in navigator && navigator.gpu !== undefined
-      setWebGpuSupported(hasGPU)
-    }
+    let mounted = true
+    void detectWebGpu().then((supported) => { if (mounted) setWebGpuSupported(supported) })
+    return () => { mounted = false }
   }, [])
 
   // Auto-upgrade invalid or low-end cached model configs from localStorage to Gemma-2B

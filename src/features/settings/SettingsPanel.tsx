@@ -7,6 +7,7 @@ import {
   WEBLLM_MODEL_CONFIG_BY_ID,
 } from '../../config/providers'
 import type { ProviderId } from '../../config/providers'
+import { HostModels } from '../host/HostModels'
 import { WebLLMModelPicker } from '../../components/shared/WebLLMModelPicker'
 import { Key, Globe, Shield, Eye, EyeOff } from 'lucide-react'
 
@@ -76,7 +77,7 @@ export const SettingsPanel: React.FC = () => {
               </label>
             </div>
             <p className="text-xs leading-relaxed theme-text-muted">
-              Cloud requests are blocked. Local inference may use WebGPU or localhost Ollama. Starting an uncached model downloads its files from Hugging Face and WebLLM's model host; task inputs remain local.
+              Cloud providers are blocked. WebGPU runs locally. A localhost Ollama can forward prompts to cloud models; disable its cloud features to keep inference local. Uncached WebLLM models download files from Hugging Face and WebLLM's model host.
             </p>
           </div>
         </div>
@@ -235,6 +236,8 @@ export const SettingsPanel: React.FC = () => {
                     </div>
                   ) : null}
                 </div>
+
+                {isOllama && <div className="mb-3"><HostModels privacyMode={privacyMode} onSelect={(url, model) => { setBaseUrl('ollama', url); setSelectedModel('ollama', model) }} /></div>}
 
                 {isWebGPU ? (
                   <div className="mb-3 space-y-3 rounded-xl theme-panel-muted p-3">

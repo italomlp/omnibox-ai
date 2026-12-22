@@ -44,12 +44,13 @@ Pushes to `main` and `v*` tags automatically build and publish a multi-architect
 
 > **First-time GHCR note:** GitHub creates new container packages as **Private** by default. Before pulling from CasaOS without credentials, open the package settings on GitHub and change `ghcr.io/italomlp/omnibox-ai` visibility to **Public**.
 
-The container accepts `OLLAMA_UPSTREAM` (default `ollama:11434`, with optional `http://` prefix stripped) so it can proxy either a bundled Ollama container or an existing Ollama server on your host or LAN.
+The container accepts `OLLAMA_UPSTREAM` (default `ollama:11434`, with optional `http://` prefix stripped) and `OMNIBOX_LISTEN_PORT` (default `80`) so it can proxy a bundled Ollama container, a LAN/bridged Ollama server, or a stock native host Ollama over `network_mode: host`.
 
-Two CasaOS-ready Compose files are provided under `deploy/casaos/`. In CasaOS, open **App Store → Install a customized app → Import** and upload or paste either file:
+Three CasaOS-ready Compose files are provided under `deploy/casaos/`. In CasaOS, open **App Store → Install a customized app → Import** and upload or paste the option that matches your setup:
 
 - **All-in-one stack ([deploy/casaos/docker-compose.yml](../deploy/casaos/docker-compose.yml)):** Runs OmniBox AI together with a bundled `ollama/ollama:latest` container (`OLLAMA_NO_CLOUD=1`) storing models under `/DATA/AppData/omnibox-ai/ollama`. Uncomment the NVIDIA or AMD ROCm device blocks in the file if your CasaOS server has a supported GPU.
-- **Existing Ollama server ([deploy/casaos/docker-compose.external-ollama.yml](../deploy/casaos/docker-compose.external-ollama.yml)):** Runs only the OmniBox AI web container and proxies to an existing Ollama server via `OLLAMA_UPSTREAM` (defaults to `host.docker.internal:11434`, or set `<lan-ip>:11434` / another container name on a shared Docker network). Ensure `OLLAMA_NO_CLOUD=1` is set on that Ollama instance if you want inference strictly local.
+- **Native host Ollama via host networking ([deploy/casaos/docker-compose.host-ollama.yml](../deploy/casaos/docker-compose.host-ollama.yml)):** Runs only the OmniBox AI web container with `network_mode: host`, `OMNIBOX_LISTEN_PORT=8080`, and `OLLAMA_UPSTREAM=127.0.0.1:11434`. Connects directly to a stock Ollama systemd service on the CasaOS host without changing Ollama's `127.0.0.1` bind address. Configure `OLLAMA_NO_CLOUD=1` on the host Ollama service to keep inference strictly local.
+- **Existing bridged/LAN Ollama server ([deploy/casaos/docker-compose.external-ollama.yml](../deploy/casaos/docker-compose.external-ollama.yml)):** Runs only the OmniBox AI web container on standard bridge networking and proxies via `OLLAMA_UPSTREAM` (defaults to `host.docker.internal:11434`, or set `<lan-ip>:11434` / another container name on a shared Docker network). Requires the target Ollama instance to listen on the Docker bridge or LAN interface, and `OLLAMA_NO_CLOUD=1` to keep inference strictly local.
 
 **CasaOS / LAN notes:**
 - Open the app from the CasaOS dashboard (default port `8080`), disable **Privacy Hard-Drop Mode** in Settings, and use the Ollama card to check, download, or select a Host model.

@@ -50,6 +50,24 @@ case "$port" in
     ;;
 esac
 
+if [ "$port" -lt 1 ] || [ "$port" -gt 65535 ]; then
+  echo "Out-of-range port in OLLAMA_UPSTREAM: $upstream" >&2
+  exit 1
+fi
+
+listen_port="${OMNIBOX_LISTEN_PORT:-80}"
+case "$listen_port" in
+  ""|*[!0-9]*)
+    echo "Invalid OMNIBOX_LISTEN_PORT value: $listen_port" >&2
+    exit 1
+    ;;
+esac
+
+if [ "$listen_port" -lt 1 ] || [ "$listen_port" -gt 65535 ]; then
+  echo "Out-of-range OMNIBOX_LISTEN_PORT value: $listen_port" >&2
+  exit 1
+fi
+
 case "$host" in
   ""|*[\[\]]*)
     echo "Invalid host in OLLAMA_UPSTREAM: $upstream" >&2
@@ -85,5 +103,6 @@ else
 fi
 
 export OLLAMA_UPSTREAM="$upstream"
+export OMNIBOX_LISTEN_PORT="$listen_port"
 # shellcheck disable=SC2016
-envsubst '${OLLAMA_UPSTREAM}' < "$TEMPLATE_PATH" > "$OUTPUT_PATH"
+envsubst '${OLLAMA_UPSTREAM} ${OMNIBOX_LISTEN_PORT}' < "$TEMPLATE_PATH" > "$OUTPUT_PATH"

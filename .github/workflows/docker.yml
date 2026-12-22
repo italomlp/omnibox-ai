@@ -41,6 +41,7 @@ jobs:
           docker compose -f compose.yaml -f compose.amd.yaml config -q
           docker compose -f deploy/casaos/docker-compose.yml config -q
           docker compose -f deploy/casaos/docker-compose.external-ollama.yml config -q
+          docker compose -f deploy/casaos/docker-compose.host-ollama.yml config -q
 
   docker:
     needs: verify
@@ -69,6 +70,7 @@ jobs:
           docker run --rm --entrypoint /bin/sh omnibox-ai:smoke -c '/docker-entrypoint.d/25-omnibox-nginx.sh && nginx -t'
           docker run --rm --add-host host.docker.internal:host-gateway -e OLLAMA_UPSTREAM=host.docker.internal:11434 --entrypoint /bin/sh omnibox-ai:smoke -c '/docker-entrypoint.d/25-omnibox-nginx.sh && nginx -t && grep -q "set \$ollama_upstream \"[0-9]" /etc/nginx/conf.d/default.conf'
           docker run --rm -e OLLAMA_UPSTREAM=http://192.168.1.50:11434/ --entrypoint /bin/sh omnibox-ai:smoke -c '/docker-entrypoint.d/25-omnibox-nginx.sh && nginx -t && grep -q "set \$ollama_upstream \"192.168.1.50:11434\";" /etc/nginx/conf.d/default.conf'
+          docker run --rm --network host -e OMNIBOX_LISTEN_PORT=8080 -e OLLAMA_UPSTREAM=127.0.0.1:11434 --entrypoint /bin/sh omnibox-ai:smoke -c '/docker-entrypoint.d/25-omnibox-nginx.sh && nginx -t && grep -q "listen 8080;" /etc/nginx/conf.d/default.conf && grep -q "set \$ollama_upstream \"127.0.0.1:11434\";" /etc/nginx/conf.d/default.conf'
       - name: Log in to GitHub Container Registry
         if: github.event_name != 'pull_request'
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0

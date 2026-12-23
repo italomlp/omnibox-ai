@@ -36,4 +36,4 @@ x-casaos:
   tagline:
     en_us: Local-first AI writing, career, and developer workbench
   description:
-    en_us: Local-first AI workbench running on host networking to connect directly to a stock native Ollama service on 127.0.0.1:11434 without changing Ollama's bind address.
+    en_us: Local-first AI workbench running on host networking to connect directly to a stock native Ollama service on 127.0.0.1:11434. Works with Privacy Hard-Drop Mode when OLLAMA_NO_CLOUD=1 is set on the host service, with dynamic model pull and delete in Settings.

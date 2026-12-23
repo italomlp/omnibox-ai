@@ -26,7 +26,7 @@ function buildOpenAICompatible(
   request: LLMRequest,
 ): ProviderRequestConfig {
   const { prompt, systemPrompt, temperature = 0.7, maxTokens = 2048 } = request
-  const resolvedBase = baseUrl || PROVIDER_DEFAULT_URLS[provider]
+  const resolvedBase = (baseUrl || PROVIDER_DEFAULT_URLS[provider]).trim().replace(/\/+$/, '')
   const url = `${resolvedBase}/v1/chat/completions`
 
   const headers: Record<string, string> = {

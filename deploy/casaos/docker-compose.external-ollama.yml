@@ -41,4 +41,4 @@ x-casaos:
   tagline:
     en_us: Local-first AI writing, career, and developer workbench
   description:
-    en_us: Local-first AI workbench connected to your existing CasaOS or LAN Ollama server. Open Settings, disable Privacy Hard-Drop Mode, and select a Host model to start.
+    en_us: Local-first AI workbench connected to your existing CasaOS or LAN Ollama server. Works with Privacy Hard-Drop Mode when OLLAMA_NO_CLOUD=1 is enabled on that server, with dynamic model pull and delete in Settings.

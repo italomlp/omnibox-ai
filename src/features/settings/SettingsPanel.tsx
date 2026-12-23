@@ -8,6 +8,8 @@ import {
 } from '../../config/providers'
 import type { ProviderId } from '../../config/providers'
 import { HostModels } from '../host/HostModels'
+import { hostBaseUrl } from '../host/hostClient'
+import { isSameOriginHostBaseUrl } from '../../services/streaming/ollamaPrivacy'
 import { WebLLMModelPicker } from '../../components/shared/WebLLMModelPicker'
 import { Key, Globe, Shield, Eye, EyeOff } from 'lucide-react'
 
@@ -21,6 +23,7 @@ export const SettingsPanel: React.FC = () => {
     allowLocalModelEscalation,
     allowCloudFallback,
     showRawModelDiagnostics,
+    ollamaInstalledModels,
     setApiKey,
     setBaseUrl,
     setSelectedModel,
@@ -77,7 +80,7 @@ export const SettingsPanel: React.FC = () => {
               </label>
             </div>
             <p className="text-xs leading-relaxed theme-text-muted">
-              Cloud providers are blocked. WebGPU runs locally. A localhost Ollama can forward prompts to cloud models; disable its cloud features to keep inference local. Uncached WebLLM models download files from Hugging Face and WebLLM's model host.
+              Cloud APIs (OpenAI, Gemini, Anthropic, OpenRouter) are strictly blocked. WebGPU runs in your browser, and verified local Ollama or OmniBox Host endpoints (<code className="font-mono">OLLAMA_NO_CLOUD=1</code>) keep inference local. Pulling new Ollama models or uncached WebLLM weights downloads public model files from Ollama&apos;s registry or Hugging Face.
             </p>
           </div>
         </div>
@@ -200,27 +203,62 @@ export const SettingsPanel: React.FC = () => {
                     <div className="flex w-full min-w-0 flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3 lg:w-auto">
                       <div className="flex w-full min-w-0 flex-col gap-1 sm:w-auto sm:flex-row sm:items-center sm:gap-1.5">
                         <label className="text-[10px] theme-text-faint font-semibold uppercase">Suggestion:</label>
-                        <select
-                          value={
-                            PROVIDER_MODELS_LIST[p.id].includes(selectedModels[p.id])
-                              ? selectedModels[p.id]
-                              : 'custom'
-                          }
-                          onChange={(e) => {
-                            const val = e.target.value
-                            if (val !== 'custom') {
-                              setSelectedModel(p.id, val)
-                            }
-                          }}
-                           className="model-control min-w-0 w-full cursor-pointer rounded-md px-2 text-xs sm:w-auto sm:max-w-56"
-                        >
-                          {PROVIDER_MODELS_LIST[p.id].map((m) => (
-                            <option key={m} value={m}>
-                              {m}
-                            </option>
-                          ))}
-                          <option value="custom">Custom (Type below)</option>
-                        </select>
+                        {(() => {
+                          const hasInstalledOllama = isOllama && ollamaInstalledModels.length > 0
+                          const remainingOllamaPresets = hasInstalledOllama
+                            ? PROVIDER_MODELS_LIST.ollama.filter(
+                                (m) => !ollamaInstalledModels.includes(m),
+                              )
+                            : []
+                          const knownModels = hasInstalledOllama
+                            ? [...ollamaInstalledModels, ...remainingOllamaPresets]
+                            : PROVIDER_MODELS_LIST[p.id]
+
+                          return (
+                            <select
+                              value={
+                                knownModels.includes(selectedModels[p.id])
+                                  ? selectedModels[p.id]
+                                  : 'custom'
+                              }
+                              onChange={(e) => {
+                                const val = e.target.value
+                                if (val !== 'custom') {
+                                  setSelectedModel(p.id, val)
+                                }
+                              }}
+                              className="model-control min-w-0 w-full cursor-pointer rounded-md px-2 text-xs sm:w-auto sm:max-w-56"
+                            >
+                              {hasInstalledOllama ? (
+                                <>
+                                  <optgroup label="Installed on Ollama">
+                                    {ollamaInstalledModels.map((m) => (
+                                      <option key={m} value={m}>
+                                        {m}
+                                      </option>
+                                    ))}
+                                  </optgroup>
+                                  {remainingOllamaPresets.length > 0 && (
+                                    <optgroup label="Other presets">
+                                      {remainingOllamaPresets.map((m) => (
+                                        <option key={m} value={m}>
+                                          {m}
+                                        </option>
+                                      ))}
+                                    </optgroup>
+                                  )}
+                                </>
+                              ) : (
+                                PROVIDER_MODELS_LIST[p.id].map((m) => (
+                                  <option key={m} value={m}>
+                                    {m}
+                                  </option>
+                                ))
+                              )}
+                              <option value="custom">Custom (Type below)</option>
+                            </select>
+                          )
+                        })()}
                       </div>
 
                       <div className="flex w-full min-w-0 flex-col gap-1 sm:min-w-0 sm:flex-1 sm:flex-row sm:items-center sm:gap-1.5 lg:w-64">
@@ -237,7 +275,61 @@ export const SettingsPanel: React.FC = () => {
                   ) : null}
                 </div>
 
-                {isOllama && <div className="mb-3"><HostModels privacyMode={privacyMode} onSelect={(url, model) => { setBaseUrl('ollama', url); setSelectedModel('ollama', model) }} /></div>}
+                {isOllama && (() => {
+                  const currentOllamaUrl = (baseUrls.ollama || PROVIDER_DEFAULT_URLS.ollama).trim().replace(/\/+$/, '')
+                  const isHostTarget = isSameOriginHostBaseUrl(currentOllamaUrl)
+                  const isDirectDefault = currentOllamaUrl === PROVIDER_DEFAULT_URLS.ollama
+                  const targetLabel = isHostTarget
+                    ? 'OmniBox Host (/omnibox-host)'
+                    : isDirectDefault
+                      ? 'Direct Ollama (localhost:11434)'
+                      : 'Custom URL'
+
+                  return (
+                    <div className="mb-3 space-y-3">
+                      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-lg theme-panel-muted px-3 py-2 text-xs">
+                        <div className="flex min-w-0 items-center gap-2">
+                          <span className="text-[10px] font-semibold uppercase theme-text-faint">
+                            Active Target:
+                          </span>
+                          <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium ${
+                            isHostTarget || isDirectDefault ? 'status-pill-success' : 'status-pill'
+                          }`}>
+                            {targetLabel}
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setBaseUrl('ollama', hostBaseUrl())}
+                            disabled={isHostTarget}
+                            className="glass-input rounded-md px-2.5 py-1 text-[11px] font-medium disabled:opacity-50"
+                          >
+                            Use OmniBox Host
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setBaseUrl('ollama', PROVIDER_DEFAULT_URLS.ollama)}
+                            disabled={isDirectDefault}
+                            className="glass-input rounded-md px-2.5 py-1 text-[11px] font-medium disabled:opacity-50"
+                          >
+                            Use localhost:11434
+                          </button>
+                        </div>
+                      </div>
+
+                      <HostModels
+                        privacyMode={privacyMode}
+                        activeBaseUrl={baseUrls.ollama}
+                        activeModel={selectedModels.ollama}
+                        onSelect={(url, model) => {
+                          setBaseUrl('ollama', url)
+                          setSelectedModel('ollama', model)
+                        }}
+                      />
+                    </div>
+                  )
+                })()}
 
                 {isWebGPU ? (
                   <div className="mb-3 space-y-3 rounded-xl theme-panel-muted p-3">
@@ -337,7 +429,7 @@ export const SettingsPanel: React.FC = () => {
 
                 {p.id === 'ollama' && (
                   <p className="text-[10px] theme-text-faint mt-2.5 leading-relaxed">
-                    💡 <strong>CORS Note:</strong> Ensure Ollama is running with CORS enabled (and cloud features disabled for Privacy Hard-Drop Mode). Start the Ollama server in your terminal with: <code>OLLAMA_ORIGINS="*" OLLAMA_NO_CLOUD=1 ollama serve</code>.
+                    💡 <strong>Connection Note:</strong> OmniBox Host (<code>/omnibox-host</code>) proxies Ollama on the same origin without CORS setup. For direct localhost Ollama, start the daemon with: <code>OLLAMA_ORIGINS=&quot;*&quot; OLLAMA_NO_CLOUD=1 ollama serve</code>.
                   </p>
                 )}
               </div>

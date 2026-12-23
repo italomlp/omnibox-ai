@@ -1,5 +1,6 @@
 import type { ProviderRequestConfig, StreamCallbacks, ProviderId } from './types'
 import { OllamaCORSException, AnthropicCORSException } from './errors'
+import { isSameOriginHostChatUrl } from './ollamaPrivacy'
 
 const makeAbortError = (message = 'The request was aborted.') => {
   const error = new Error(message)
@@ -56,6 +57,11 @@ export async function executeSSEStream(
       }
 
       if (provider === 'ollama') {
+        if (isSameOriginHostChatUrl(config.url)) {
+          throw new Error(
+            'OmniBox Host connection failed. Check that the OmniBox Host container and its Ollama upstream are running and reachable.',
+          )
+        }
         throw new OllamaCORSException()
       }
       if (provider === 'anthropic') {

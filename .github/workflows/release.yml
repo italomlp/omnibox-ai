@@ -139,7 +139,7 @@ jobs:
           cache-to: type=gha,mode=max
       - name: Verify NGINX configuration and upstream templating
         run: |
-          docker run --rm --entrypoint /bin/sh omnibox-ai:smoke -c '/docker-entrypoint.d/25-omnibox-nginx.sh && nginx -t'
+          docker run --rm --entrypoint /bin/sh omnibox-ai:smoke -c '/docker-entrypoint.d/25-omnibox-nginx.sh && nginx -t && grep -q "location = /omnibox-host/api/status" /etc/nginx/conf.d/default.conf && grep -q "location = /omnibox-host/api/delete" /etc/nginx/conf.d/default.conf && grep -q "http://\$ollama_upstream/api/status;" /etc/nginx/conf.d/default.conf && grep -q "http://\$ollama_upstream/api/delete;" /etc/nginx/conf.d/default.conf'
           docker run --rm --add-host host.docker.internal:host-gateway -e OLLAMA_UPSTREAM=host.docker.internal:11434 --entrypoint /bin/sh omnibox-ai:smoke -c '/docker-entrypoint.d/25-omnibox-nginx.sh && nginx -t && grep -q "set \$ollama_upstream \"[0-9]" /etc/nginx/conf.d/default.conf'
           docker run --rm -e OLLAMA_UPSTREAM=http://192.168.1.50:11434/ --entrypoint /bin/sh omnibox-ai:smoke -c '/docker-entrypoint.d/25-omnibox-nginx.sh && nginx -t && grep -q "set \$ollama_upstream \"192.168.1.50:11434\";" /etc/nginx/conf.d/default.conf'
           docker run --rm --network host -e OMNIBOX_LISTEN_PORT=8080 -e OLLAMA_UPSTREAM=127.0.0.1:11434 --entrypoint /bin/sh omnibox-ai:smoke -c '/docker-entrypoint.d/25-omnibox-nginx.sh && nginx -t && grep -q "listen 8080;" /etc/nginx/conf.d/default.conf && grep -q "set \$ollama_upstream \"127.0.0.1:11434\";" /etc/nginx/conf.d/default.conf'

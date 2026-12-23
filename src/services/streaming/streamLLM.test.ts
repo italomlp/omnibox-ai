@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { streamLLM } from './index'
+import { streamLLM, OllamaCORSException } from './index'
 import type { StreamCallbacks } from './types'
 
 const credentials = { apiKey: '', baseUrl: 'https://provider.invalid', selectedModel: 'test-model' }
@@ -24,7 +24,7 @@ describe('streamLLM execution boundary', () => {
   it('blocks remote Ollama before fetch in privacy mode', async () => {
     const fetcher = vi.fn()
     vi.stubGlobal('fetch', fetcher)
-    await expect(streamLLM('ollama', credentials, request, callbacks(), { privacyMode: true })).rejects.toThrow('Privacy mode requires a localhost Ollama address.')
+    await expect(streamLLM('ollama', credentials, request, callbacks(), { privacyMode: true })).rejects.toThrow('Privacy mode requires a localhost Ollama address')
     expect(fetcher).not.toHaveBeenCalled()
   })
 
@@ -44,24 +44,74 @@ describe('streamLLM execution boundary', () => {
   })
 
   it.each([
+    `${window.location.origin}/omnibox-host`,
+    `${window.location.origin}/omnibox-host/`,
+  ])('allows same-origin OmniBox Host (%s) in privacy mode when /api/status confirms cloud disabled', async (hostUrl) => {
+    const expectedBase = `${window.location.origin}/omnibox-host`
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(Response.json({ cloud: { disabled: true, source: 'env' } }))
+      .mockResolvedValueOnce(responseFromBytes(new TextEncoder().encode(event('host ok') + 'data: [DONE]\n\n')))
+    vi.stubGlobal('fetch', fetcher)
+    const observer = callbacks()
+    const { signal } = new AbortController()
+
+    await streamLLM('ollama', { ...credentials, baseUrl: hostUrl }, request, observer, { privacyMode: true }, signal)
+
+    expect(fetcher).toHaveBeenCalledTimes(2)
+    expect(fetcher).toHaveBeenNthCalledWith(1, `${expectedBase}/api/status`, {
+      method: 'GET',
+      cache: 'no-store',
+      redirect: 'error',
+      credentials: 'same-origin',
+      signal: expect.any(AbortSignal),
+    })
+    expect(fetcher).toHaveBeenNthCalledWith(
+      2,
+      `${expectedBase}/v1/chat/completions`,
+      expect.objectContaining({ method: 'POST', redirect: 'error', signal }),
+    )
+    expect(observer.onComplete).toHaveBeenCalledExactlyOnceWith('host ok')
+  })
+
+  it.each([
     ['cloud enabled', () => Response.json({ cloud: { disabled: false } })],
     ['missing cloud state', () => Response.json({ version: '0.40.17' })],
     ['non-boolean cloud state', () => Response.json({ cloud: { disabled: 'true' } })],
     ['invalid JSON', () => new Response('Ollama is running')],
+    ['HTML SPA fallback', () => new Response('<!doctype html><html></html>', { status: 200, headers: { 'Content-Type': 'text/html' } })],
     ['unsupported status endpoint', () => new Response(null, { status: 404 })],
     ['redirect', () => Response.redirect('https://provider.invalid/api/status', 307)],
     ['network or CORS failure', () => Promise.reject(new TypeError('Failed to fetch'))],
-  ])('withholds the prompt for %s', async (_reason, statusResponse) => {
+  ])('withholds the prompt for %s on localhost and same-origin Host', async (_reason, statusResponse) => {
     const fetcher = vi.fn().mockImplementationOnce(statusResponse)
     vi.stubGlobal('fetch', fetcher)
     await expect(streamLLM('ollama', { ...credentials, baseUrl: 'http://localhost:11434' }, request, callbacks(), { privacyMode: true })).rejects.toThrow(/OLLAMA_NO_CLOUD.*update Ollama.*WebLLM/i)
     expect(fetcher).toHaveBeenCalledExactlyOnceWith('http://localhost:11434/api/status', expect.objectContaining({ method: 'GET' }))
+
+    const hostFetcher = vi.fn().mockImplementationOnce(statusResponse)
+    vi.stubGlobal('fetch', hostFetcher)
+    const hostUrl = `${window.location.origin}/omnibox-host`
+    await expect(streamLLM('ollama', { ...credentials, baseUrl: hostUrl }, request, callbacks(), { privacyMode: true })).rejects.toThrow(/OLLAMA_NO_CLOUD.*update Ollama.*WebLLM/i)
+    expect(hostFetcher).toHaveBeenCalledExactlyOnceWith(`${hostUrl}/api/status`, expect.objectContaining({ method: 'GET' }))
   })
 
   it.each(['/proxy', '?destination=remote', '#proxy', '?', '#'])('rejects a private Ollama address with suffix %j before fetch', async (suffix) => {
     const fetcher = vi.fn()
     vi.stubGlobal('fetch', fetcher)
     await expect(streamLLM('ollama', { ...credentials, baseUrl: `http://localhost:11434${suffix}` }, request, callbacks(), { privacyMode: true })).rejects.toThrow(/localhost Ollama address/)
+    expect(fetcher).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    `${window.location.origin}/omnibox-host/extra`,
+    `${window.location.origin}/omnibox-host?foo=bar`,
+    `${window.location.origin}/omnibox-host#frag`,
+    'http://localhost:8080/omnibox-host',
+    'https://other.example.com/omnibox-host',
+  ])('rejects cross-origin or tampered Host path %j before fetch in privacy mode', async (badHostUrl) => {
+    const fetcher = vi.fn()
+    vi.stubGlobal('fetch', fetcher)
+    await expect(streamLLM('ollama', { ...credentials, baseUrl: badHostUrl }, request, callbacks(), { privacyMode: true })).rejects.toThrow('Privacy mode')
     expect(fetcher).not.toHaveBeenCalled()
   })
 
@@ -109,6 +159,25 @@ describe('streamLLM execution boundary', () => {
     expect(fetcher).toHaveBeenCalledExactlyOnceWith('http://localhost:11434/api/status', expect.objectContaining({ method: 'GET' }))
     expect(vi.getTimerCount()).toBe(0)
   })
+
+  it('throws a Host connectivity error instead of OllamaCORSException on same-origin Host network failure', async () => {
+    const fetcher = vi.fn().mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    vi.stubGlobal('fetch', fetcher)
+    const hostUrl = `${window.location.origin}/omnibox-host`
+    const err = await streamLLM('ollama', { ...credentials, baseUrl: hostUrl }, request, callbacks(), { privacyMode: false }).catch((e) => e)
+    expect(err).toBeInstanceOf(Error)
+    expect(err).not.toBeInstanceOf(OllamaCORSException)
+    expect((err as Error).message).toMatch(/OmniBox Host connection failed/i)
+  })
+
+  it('still throws OllamaCORSException on direct Ollama network failure', async () => {
+    const fetcher = vi.fn().mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    vi.stubGlobal('fetch', fetcher)
+    await expect(
+      streamLLM('ollama', { ...credentials, baseUrl: 'http://localhost:11434' }, request, callbacks(), { privacyMode: false }),
+    ).rejects.toBeInstanceOf(OllamaCORSException)
+  })
+
   it('preserves split UTF-8 events and completes with the accumulated output', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(responseFromBytes(new TextEncoder().encode(event('Olá ') + event('world') + 'data: [DONE]\n\n'))))
     const observer = callbacks()
@@ -165,11 +234,4 @@ describe('streamLLM execution boundary', () => {
     expect(observer.onComplete).not.toHaveBeenCalled()
     expect(observer.onError).not.toHaveBeenCalled()
   })
-})
-
-it('blocks the Host proxy even when the page is served from localhost in privacy mode', async () => {
-  const fetchMock = vi.spyOn(globalThis, 'fetch')
-  await expect(streamLLM('ollama', { ...credentials, baseUrl: 'http://localhost:8080/omnibox-host' }, request, callbacks(), { privacyMode: true })).rejects.toThrow('Privacy mode')
-  expect(fetchMock).not.toHaveBeenCalled()
-  fetchMock.mockRestore()
 })

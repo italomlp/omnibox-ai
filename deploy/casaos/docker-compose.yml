@@ -77,4 +77,4 @@ x-casaos:
   tagline:
     en_us: Local-first AI writing, career, and developer workbench
   description:
-    en_us: Local-first AI workbench with a bundled Ollama Host container (OLLAMA_NO_CLOUD=1). Open Settings, disable Privacy Hard-Drop Mode, and download or select a Host model to start.
+    en_us: Local-first AI workbench with a bundled Ollama Host container (OLLAMA_NO_CLOUD=1). Works with Privacy Hard-Drop Mode out of the box—open Settings to refresh, pull, select, or delete Ollama models.

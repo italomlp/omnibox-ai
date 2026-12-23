@@ -5,6 +5,20 @@ import { PROVIDER_DEFAULT_URLS, PROVIDER_DEFAULT_MODELS } from '../config/provid
 
 export type LocalQualityPolicy = 'fast' | 'balanced' | 'quality' | 'auto'
 
+function normalizeStringList(value: unknown): string[] {
+  if (!Array.isArray(value)) return []
+  const seen = new Set<string>()
+  const result: string[] = []
+  for (const item of value) {
+    if (typeof item !== 'string') continue
+    const trimmed = item.trim()
+    if (!trimmed || seen.has(trimmed)) continue
+    seen.add(trimmed)
+    result.push(trimmed)
+  }
+  return result
+}
+
 export interface SettingsState {
   apiKeys: Record<ProviderId, string>;
   baseUrls: Record<ProviderId, string>;
@@ -15,6 +29,9 @@ export interface SettingsState {
   allowLocalModelEscalation: boolean;
   allowCloudFallback: boolean;
   showRawModelDiagnostics: boolean;
+  ollamaInstalledModels: string[];
+  dismissedHostSuggestions: string[];
+  customHostModels: string[];
   setApiKey: (provider: ProviderId, key: string) => void;
   setBaseUrl: (provider: ProviderId, url: string) => void;
   setSelectedModel: (provider: ProviderId, model: string) => void;
@@ -24,6 +41,11 @@ export interface SettingsState {
   setAllowCloudFallback: (enabled: boolean) => void;
   setShowRawModelDiagnostics: (enabled: boolean) => void;
   setWebLLMAuto: (enabled: boolean) => void;
+  setOllamaInstalledModels: (models: string[]) => void;
+  dismissHostSuggestion: (id: string) => void;
+  restoreHostSuggestions: () => void;
+  addCustomHostModel: (tag: string) => void;
+  removeCustomHostModel: (tag: string) => void;
 }
 
 export const useSettingsStore = create<SettingsState>()(
@@ -45,6 +67,9 @@ export const useSettingsStore = create<SettingsState>()(
       allowLocalModelEscalation: true,
       allowCloudFallback: false,
       showRawModelDiagnostics: false,
+      ollamaInstalledModels: [],
+      dismissedHostSuggestions: [],
+      customHostModels: [],
 
       setApiKey: (provider, key) =>
         set((state) => ({
@@ -79,6 +104,26 @@ export const useSettingsStore = create<SettingsState>()(
 
       setShowRawModelDiagnostics: (enabled) => set({ showRawModelDiagnostics: enabled }),
       setWebLLMAuto: (enabled) => set({ webLLMAuto: enabled }),
+
+      setOllamaInstalledModels: (models) =>
+        set({ ollamaInstalledModels: normalizeStringList(models) }),
+
+      dismissHostSuggestion: (id) =>
+        set((state) => ({
+          dismissedHostSuggestions: normalizeStringList([...state.dismissedHostSuggestions, id]),
+        })),
+
+      restoreHostSuggestions: () => set({ dismissedHostSuggestions: [] }),
+
+      addCustomHostModel: (tag) =>
+        set((state) => ({
+          customHostModels: normalizeStringList([...state.customHostModels, tag]),
+        })),
+
+      removeCustomHostModel: (tag) =>
+        set((state) => ({
+          customHostModels: state.customHostModels.filter((item) => item !== tag.trim()),
+        })),
     }),
     {
       name: 'omnibox-settings-v1',
@@ -89,14 +134,34 @@ export const useSettingsStore = create<SettingsState>()(
         allowCloudFallback: false,
       }) as SettingsState,
       merge: (persistedState, currentState) => {
+        const persisted =
+          typeof persistedState === 'object' &&
+          persistedState !== null &&
+          !Array.isArray(persistedState)
+            ? (persistedState as Partial<SettingsState>)
+            : {}
         const nextState = {
           ...currentState,
-          ...(persistedState as Partial<SettingsState>),
+          ...persisted,
+          ollamaInstalledModels: normalizeStringList(
+            persisted.ollamaInstalledModels ?? currentState.ollamaInstalledModels,
+          ),
+          dismissedHostSuggestions: normalizeStringList(
+            persisted.dismissedHostSuggestions ?? currentState.dismissedHostSuggestions,
+          ),
+          customHostModels: normalizeStringList(
+            persisted.customHostModels ?? currentState.customHostModels,
+          ),
         }
+        const privacyMode =
+          typeof nextState.privacyMode === 'boolean'
+            ? nextState.privacyMode
+            : currentState.privacyMode
 
         return {
           ...nextState,
-          allowCloudFallback: nextState.privacyMode ? false : nextState.allowCloudFallback,
+          privacyMode,
+          allowCloudFallback: privacyMode ? false : nextState.allowCloudFallback,
         }
       },
     }
